@@ -33,7 +33,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-famil
 .warn:empty{display:none}
 </style>
 <div id="app">
-  <div class="top"><span>⏱ <b id="clock">00:00</b></span><span id="mic">🎙 כבוי</span><span><b id="pos">0</b> / <b id="total">0</b></span></div>
+  <div class="top"><span>⏱ <b id="clock">00:00</b></span><span id="mic">🎙 כבוי</span><span dir="ltr"><b id="pos">0</b> / <b id="total">0</b></span></div>
   <div class="card">
     <div class="status" id="status">לחץ "התחל נסיעה" ושמע</div>
     <div class="en" id="en">English</div>
@@ -272,10 +272,10 @@ async function initDictation(){
       const rec = new SR(); rec.lang = RECOGNITION_LANG; rec.continuous = true; rec.interimResults = true;
       let denied = false, restarts = 0, starting = false;
       const canRestart = location.protocol === "https:";   // ב-file:// ההרשאה לא נשמרת וההתראה קופצת שוב ושוב
-      rec.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) onHeard(e.results[i][0].transcript); };
+      rec.onresult = e => { restarts = 0; for (let i = e.resultIndex; i < e.results.length; i++) onHeard(e.results[i][0].transcript); };
       rec.onstart = () => { starting = false; micActive = true; setMic("🎙 מאזין"); };
       rec.onend = () => { starting = false; micActive = false; setMic("🎙 כבוי");
-        if (sessionOn && !denied && canRestart && restarts++ < 20) setTimeout(() => { try{ rec.start(); }catch(e){} }, 800);
+        if (sessionOn && !denied && canRestart && restarts++ < 3) setTimeout(() => { try{ rec.start(); }catch(e){} }, 800);
         else if (sessionOn && !denied) warn("ההאזנה הסתיימה – פקודות קוליות כבויות",8000); };
       rec.onerror = e => { starting = false; micActive = false; if (e.error === "no-speech" || e.error === "aborted") return; denied = true; setMic("🎙 כבוי"); warn(e.error === "not-allowed" || e.error === "service-not-allowed" ? "המיקרופון חסום כאן" : "שגיאת זיהוי דיבור: " + e.error, 10000); };
       dict = { start(){ if (!micActive && !denied && !starting){ starting = true; try{ rec.start(); }catch(e){ starting = false; } } return Promise.resolve(); } };
