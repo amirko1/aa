@@ -75,7 +75,7 @@ const CONTENT = {
 const ACTIVE_SET = "he>en:beginner";
 const SPEEDS = [{r:1.0,label:"מהר"},{r:0.8,label:"רגיל"},{r:0.62,label:"לאט"},{r:0.45,label:"לאט מאוד"}];
 const DEFAULT_SPEED = 2;   // מתחילים לאט
-const GAP_MS = 900;
+const GAP_MS = 600;
 const MAX_TRIES = 3;           // כמה ניסיונות לפני שממשיכים הלאה
 const MATCH_THRESHOLD = 0.72;  // סף דמיון להגייה נכונה (0-1)
 const RECOGNITION_LANG = "en-US"; // שפת הזיהוי בקובץ העצמאי        // רווח בין חלקי השיעור
@@ -89,15 +89,15 @@ const COMMANDS = {
   faster: ["מהר יותר","מהר","יותר מהר","faster","fast"],
   normal: ["רגיל","רגילה","מהירות רגילה","normal"]
 };
-const LISTEN_WINDOW_MS = 6000;  // חלון האזנה לפקודות אחרי כל פריט
-const REPEAT_PAUSE_MS = 6000;   // זמן לחזרה של המשתמש
+const LISTEN_WINDOW_MS = 4000;  // חלון האזנה לפקודות אחרי כל פריט
+const REPEAT_PAUSE_MS = 3000;   // זמן לחזרה של המשתמש
 /* ============================================================ */
 
 const SET = CONTENT[ACTIVE_SET];
 const ITEMS = SET.items;
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
-let idx = 0, running = false, runId = 0, speedIdx = DEFAULT_SPEED, appSpeaking = false, listenOpen = false, micActive = false, answered = null, heardBuf = "",  dict = null, sessionOn = false, lastCmdAt = 0, lastFinal = "", wakeCmd = null,
+let idx = 0, running = false, runId = 0, speedIdx = DEFAULT_SPEED, appSpeaking = false, listenOpen = false, micActive = false, answered = null, gotFinal = false, heardBuf = "",  dict = null, sessionOn = false, lastCmdAt = 0, lastFinal = "", wakeCmd = null,
  startedAt = 0, elapsed = 0, timerH = null, voices = [];
 
 $("total").textContent = ITEMS.length;
@@ -158,13 +158,13 @@ const CORRECT = ["יפה!","מצוין!","נכון!"], WRONG = ["לא נכון, 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 async function listenForAnswer(target, id){
-  answered = null; heardBuf = "";
-  await wait(500, id);                        // מחכים שההד של הרמקול ייגמר
+  answered = null; heardBuf = ""; gotFinal = false;
+  await wait(250, id);                        // מחכים שההד של הרמקול ייגמר
   if (id !== runId) return "abort";
   listenOpen = true;
-  $("status").textContent = "🎤 עכשיו אתה";
+  $("status").textContent = "🎤";
   const t0 = Date.now();
-  while (id === runId && Date.now() - t0 < LISTEN_WINDOW_MS && answered === null) await wait(150, id);
+  while (id === runId && Date.now() - t0 < LISTEN_WINDOW_MS && answered === null && !gotFinal) await wait(100, id);
   listenOpen = false;
   if (id !== runId) return "abort";
   if (answered === "ok" || (heardBuf && matches(heardBuf, target))) return "ok";
@@ -186,7 +186,7 @@ async function lesson(id){
       await speak(it.en, SET.targetLang, r, id);
       if (id !== runId) return;
       if (!micActive){                      // אין מיקרופון – אי אפשר לבדוק, ממשיכים בלי לשפוט
-        $("status").textContent = "🎤 עכשיו אתה";
+        $("status").textContent = "🎤";
         listenOpen = false;
         await wait(REPEAT_PAUSE_MS, id);
         break;
@@ -252,10 +252,10 @@ function runCommand(cmd){
     case "normal": applySpeed(DEFAULT_SPEED, true); break;
   }
 }
-function onHeard(text){
+function onHeard(text, isFinal){
   if (!sessionOn) return;
   const cmd = detect(text);
-  if (!cmd){ if (listenOpen && running){ heardBuf = text; if (matches(text, ITEMS[idx].en)) answered = "ok"; } return; }
+  if (!cmd){ if (listenOpen && running){ heardBuf = text; if (matches(text, ITEMS[idx].en)) answered = "ok"; else if (isFinal) gotFinal = true; } return; }
   // בזמן שהאפליקציה מדברת מקשיבים רק ל"עצור" (כדי שלא תזהה את עצמה); במושהה – מקשיבים ל"המשך"
   const allowed = !running ? cmd === "resume" || cmd === "normal" : (listenOpen || cmd === "stop");
   if (!allowed) return;
@@ -272,7 +272,7 @@ async function initDictation(){
       const rec = new SR(); rec.lang = RECOGNITION_LANG; rec.continuous = true; rec.interimResults = true;
       let denied = false, restarts = 0, starting = false;
       const canRestart = location.protocol === "https:";   // ב-file:// ההרשאה לא נשמרת וההתראה קופצת שוב ושוב
-      rec.onresult = e => { restarts = 0; for (let i = e.resultIndex; i < e.results.length; i++) onHeard(e.results[i][0].transcript); };
+      rec.onresult = e => { restarts = 0; for (let i = e.resultIndex; i < e.results.length; i++) onHeard(e.results[i][0].transcript, e.results[i].isFinal); };
       rec.onstart = () => { starting = false; micActive = true; setMic("🎙 מאזין"); };
       rec.onend = () => { starting = false; micActive = false; setMic("🎙 כבוי");
         if (sessionOn && !denied && canRestart && restarts++ < 3) setTimeout(() => { try{ rec.start(); }catch(e){} }, 800);
@@ -285,7 +285,7 @@ async function initDictation(){
   if (!dict){ setMic("🎙 לא זמין"); warn("פקודות קוליות לא זמינות כאן",8000); return; }
   setMic("🎙 מוכן");
   dict.onPartial(({text}) => onHeard(text));
-  dict.onFinal(({text}) => onHeard(text));
+  dict.onFinal(({text}) => onHeard(text, true));
   dict.onState(({state, reason}) => {
     micActive = state === "listening";
     if (state === "listening") setMic("🎙 מאזין");
