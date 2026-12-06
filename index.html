@@ -14,12 +14,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-famil
 <body>
 <style>
 #app{height:100%;display:flex;flex-direction:column;gap:12px;padding:14px;max-width:760px;margin:0 auto}
+[hidden]{display:none!important}
+.page{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
 .top{display:flex;justify-content:space-between;align-items:center;font-size:clamp(20px,5vw,30px);color:var(--dim)}
 .top b{color:var(--text);font-variant-numeric:tabular-nums}
 .card{flex:1;min-height:0;background:var(--panel);border:2px solid var(--line);border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;gap:14px}
 .status{font-size:clamp(20px,5vw,28px);color:var(--accent);min-height:1.4em}
-.en{direction:ltr;unicode-bidi:isolate;font-size:clamp(44px,13vw,92px);font-weight:800;line-height:1.1;word-break:break-word}
-.he{font-size:clamp(30px,8vw,52px);color:var(--dim)}
+.en{direction:ltr;unicode-bidi:isolate;font-size:clamp(40px,12vw,84px);font-weight:800;line-height:1.1;word-break:break-word}
+.he{font-size:clamp(28px,7.5vw,48px);color:var(--dim)}
 .bar{height:10px;width:100%;background:var(--line);border-radius:6px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
 .big{height:clamp(110px,22vh,170px);border:0;border-radius:28px;font-size:clamp(40px,11vw,68px);font-weight:800;color:#fff;background:var(--go);cursor:pointer;width:100%}
@@ -29,62 +31,113 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-famil
 .sm{height:clamp(84px,15vh,120px);border:2px solid var(--line);border-radius:24px;background:var(--panel);color:var(--text);font-size:clamp(24px,6.5vw,38px);font-weight:700;cursor:pointer}
 .sm:active{background:var(--line)}
 .sm small{display:block;font-size:.55em;color:var(--dim);font-weight:500;margin-top:2px}
-.modes{display:flex;gap:10px}
-.mode{flex:1;height:56px;border:2px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);font-size:clamp(18px,5vw,24px);font-weight:700;cursor:pointer}
-.mode.on{background:var(--accent);border-color:var(--accent);color:#04101f}
+.ttl{margin:4px 2px 0;font-size:clamp(24px,7vw,34px)}
+.list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.mc{display:flex;align-items:center;gap:14px;padding:14px 16px;border:2px solid var(--line);border-radius:22px;background:var(--panel);cursor:pointer}
+.mc.on{border-color:var(--accent);background:#0e1b2c}
+.mc.soon{opacity:.4;cursor:default}
+.mc svg{flex:none;width:38px;height:38px;stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mc b{display:block;font-size:clamp(20px,5.5vw,26px)}
+.mc span{display:block;font-size:clamp(14px,3.8vw,17px);color:var(--dim);margin-top:2px}
+.mode{margin-top:10px;padding:0 22px;height:46px;border:2px solid var(--accent);border-radius:16px;background:none;color:var(--accent);font-size:clamp(16px,4.5vw,21px);font-weight:700;cursor:pointer}
+.end{height:56px;border:2px solid var(--line);border-radius:18px;background:none;color:var(--dim);font-size:22px;font-weight:700;cursor:pointer}
+.nav{display:flex;border-top:2px solid var(--line);margin:0 -14px -14px;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:var(--panel)}
+.nav button{flex:1;background:none;border:0;color:var(--dim);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;font-weight:600;cursor:pointer;padding:4px 0}
+.nav svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nav .on{color:var(--accent)}
+.nav .soon{opacity:.35}
 .warn{color:#ffb454;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .warn:empty{display:none}
 </style>
 <div id="app">
-  <div class="top"><span>⏱ <b id="clock">00:00</b></span><span id="mic">🎙 כבוי</span><span dir="ltr"><b id="pos">0</b> / <b id="total">0</b></span></div>
-  <div class="modes"><button class="mode on" id="mLearn">לימוד</button><button class="mode" id="mQuiz">תרגום</button><button class="mode" id="mFlip" style="display:none">מאנגלית לעברית</button></div>
-  <div class="card">
-    <div class="status" id="status">לחץ "התחל נסיעה" ושמע</div>
-    <div class="en" id="en">English</div>
-    <div class="he" id="he">&nbsp;</div>
-    <div class="bar"><i id="prog"></i></div>
-  </div>
   <div class="warn" id="warn"></div>
-  <div class="row">
-    <button class="sm" id="btnBack">חזור<small>↺</small></button>
-    <button class="sm" id="btnSlow">רגיל<small>מהירות</small></button>
-    <button class="sm" id="btnNext">הבא<small>⏭</small></button>
-  </div>
-  <button class="big" id="btnMain">התחל נסיעה</button>
+
+  <section class="page" id="pageLearn">
+    <h1 class="ttl">בחר מצב לימוד</h1>
+    <div class="list" id="modeList"></div>
+    <button class="big" id="btnStart">התחל נסיעה</button>
+    <nav class="nav">
+      <button class="soon" id="navHome"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>בית</button>
+      <button class="on" id="navLearn"><svg viewBox="0 0 24 24"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>לימוד</button>
+      <button class="soon" id="navStats"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>התקדמות</button>
+      <button class="soon" id="navSet"><svg viewBox="0 0 24 24"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="8" cy="17" r="2"/></svg>הגדרות</button>
+    </nav>
+  </section>
+
+  <section class="page" id="pageDrive" hidden>
+    <div class="top"><span>⏱ <b id="clock">00:00</b></span><span id="mic">🎙 כבוי</span><span dir="ltr"><b id="pos">0</b> / <b id="total">0</b></span></div>
+    <div class="card">
+      <div class="status" id="status"></div>
+      <div class="en" id="en">English</div>
+      <div class="he" id="he">&nbsp;</div>
+      <div class="bar"><i id="prog"></i></div>
+    </div>
+    <div class="row">
+      <button class="sm" id="btnBack">חזור<small>↺</small></button>
+      <button class="sm" id="btnSlow">רגיל<small>מהירות</small></button>
+      <button class="sm" id="btnNext">הבא<small>⏭</small></button>
+    </div>
+    <button class="big stop" id="btnMain">עצור</button>
+    <button class="end" id="btnEnd" hidden>סיום נסיעה</button>
+  </section>
 </div>
 
 <script>
 /* ============================================================
-   מאגר המילים – כאן מוסיפים תוכן. כל שילוב lang/target/level = סט נפרד.
-   להרחבה: הוסיפו שורות למערך, או הוסיפו מפתח חדש ל-CONTENT (למשל "he>es:beginner").
+   מאגר התוכן – כאן מוסיפים מילים ושיחות. כל שילוב שפה/יעד/רמה = סט נפרד.
+   להרחבה: הוסיפו פריטים ל-items / dialogs, או מפתח חדש ל-CONTENT (למשל "he>es:beginner").
+   שדות אופציונליים בפריט: blank = המילה שחסרה במצב "השלמת משפט", heAlt = תשובות חלופיות בעברית.
    ============================================================ */
 const CONTENT = {
   "he>en:beginner": {
     learnerLang: "he-IL",   // שפת ההסברים
     targetLang:  "en-US",   // שפת היעד
     items: [
-      { en: "delay",              he: "עיכוב" },
-      { en: "The flight has a delay.", he: "בטיסה יש עיכוב" },
-      { en: "Hello",              he: "שלום", heAlt: ["היי"] },
-      { en: "Thank you",          he: "תודה", heAlt: ["תודה רבה"] },
-      { en: "Please",             he: "בבקשה" },
-      { en: "Where is the station?", he: "איפה התחנה?" },
-      { en: "How much is it?",    he: "כמה זה עולה?" },
-      { en: "I need help",        he: "אני צריך עזרה" },
-      { en: "Water",              he: "מים" },
-      { en: "See you tomorrow",   he: "נתראה מחר" }
+      { en: "delay",                  he: "עיכוב" },
+      { en: "The flight has a delay.", he: "בטיסה יש עיכוב", blank: "delay" },
+      { en: "Hello",                  he: "שלום", heAlt: ["היי"] },
+      { en: "Thank you",              he: "תודה", heAlt: ["תודה רבה"] },
+      { en: "Please",                 he: "בבקשה" },
+      { en: "Where is the station?",  he: "איפה התחנה?", blank: "station" },
+      { en: "How much is it?",        he: "כמה זה עולה?", blank: "much" },
+      { en: "I need help",            he: "אני צריך עזרה", blank: "help" },
+      { en: "Water",                  he: "מים" },
+      { en: "See you tomorrow",       he: "נתראה מחר", blank: "tomorrow" }
+    ],
+    // שיחות קצרות: who = app (האפליקציה) או you (המשתמש)
+    dialogs: [
+      { title: "במסעדה", turns: [
+        { who: "app", en: "Hello! Can I help you?",            he: "שלום! אפשר לעזור?" },
+        { who: "you", en: "Water, please.",                    he: "מים, בבקשה" },
+        { who: "app", en: "Of course. Anything else?",         he: "בטח. עוד משהו?" },
+        { who: "you", en: "No, thank you.",                    he: "לא, תודה" } ] },
+      { title: "בתחנה", turns: [
+        { who: "app", en: "Hello. Do you need help?",          he: "שלום. אתה צריך עזרה?" },
+        { who: "you", en: "Where is the station?",             he: "איפה התחנה?" },
+        { who: "app", en: "Go straight, then turn left.",      he: "תמשיך ישר ואז שמאלה" },
+        { who: "you", en: "Thank you very much.",              he: "תודה רבה" } ] },
+      { title: "בשדה התעופה", turns: [
+        { who: "app", en: "Hi. What is the problem?",          he: "היי. מה הבעיה?" },
+        { who: "you", en: "The flight has a delay.",           he: "בטיסה יש עיכוב" },
+        { who: "app", en: "I understand. I will help you.",    he: "אני מבין. אעזור לך" },
+        { who: "you", en: "See you tomorrow.",                 he: "נתראה מחר" } ] }
     ]
   }
 };
 const ACTIVE_SET = "he>en:beginner";
 const SPEEDS = [{r:1.0,label:"מהר"},{r:0.8,label:"רגיל"},{r:0.62,label:"לאט"},{r:0.45,label:"לאט מאוד"}];
-const DEFAULT_SPEED = 2;   // מתחילים לאט
-const GAP_MS = 600;
-const MAX_TRIES = 3;           // כמה ניסיונות לפני שממשיכים הלאה
-const MATCH_THRESHOLD = 0.72;  // סף דמיון להגייה נכונה (0-1)
-const RECOGNITION_LANG = "en-US"; // שפת הזיהוי במצב לימוד
-const QUIZ_TRIES = 2;          // ניסיונות במצב תרגום לפני שחושפים את התשובה
-const HE_THRESHOLD = 0.6;      // סף דמיון לתשובה בעברית
+const DEFAULT_SPEED = 2;          // מתחילים לאט
+const GAP_MS = 600;               // רווח בין חלקי השיעור
+const MAX_TRIES = 3;              // ניסיונות במצב לימוד לפני שממשיכים
+const QUIZ_TRIES = 2;             // ניסיונות במצבי תרגול לפני שחושפים את התשובה
+const MATCH_THRESHOLD = 0.72;     // סף דמיון להגייה באנגלית (0-1)
+const HE_THRESHOLD = 0.6;         // סף דמיון לתשובה בעברית
+const RECOGNITION_LANG = "en-US"; // שפת הזיהוי ההתחלתית
+const LISTEN_WINDOW_MS = 4000;    // חלון האזנה לתשובה
+const REPEAT_PAUSE_MS = 3000;     // המתנה כשאין מיקרופון
+const RETRY_AFTER = 3;            // אחרי כמה פריטים מילה שנכשלה חוזרת (חזרות מרווחות)
+const MASTERED_BOX = 3;           // כמה הצלחות ברצף עד שטעות "נמחקת"
+
 /* פקודות קוליות – מילות מפתח (עברית + אנגלית). הוסיפו כאן ניסוחים נוספים. */
 const COMMANDS = {
   stop:   ["עצור","תעצור","עצירה","סטופ","stop","pause"],
@@ -94,27 +147,83 @@ const COMMANDS = {
   slower: ["לאט יותר","לאט","יותר לאט","slower","slow"],
   faster: ["מהר יותר","מהר","יותר מהר","faster","fast"],
   normal: ["רגיל","רגילה","מהירות רגילה","normal"],
-  modeLearn: ["מצב לימוד","לימוד","learning mode","learn"],
-  modeQuiz:  ["מצב תרגום","מצב תרגול","תרגום","תרגול","quiz","practice"],
-  flip:      ["היפוך","הפוך","תהפוך","החלף כיוון","flip","reverse","switch direction"]
+  end:    ["סיים נסיעה","סיום נסיעה","סיים","סיום","end trip","finish"],
+  flip:   ["היפוך","הפוך","תהפוך","החלף כיוון","flip","reverse","switch direction"]
 };
-const LISTEN_WINDOW_MS = 4000;  // חלון האזנה לפקודות אחרי כל פריט
-const REPEAT_PAUSE_MS = 3000;   // זמן לחזרה של המשתמש
+
+/* מצבי הלימוד. כדי להוסיף מצב: הוסיפו כאן שורה, ופונקציה בשם <id>Item בהמשך הקוד. */
+const ICONS = {
+  learn:    '<path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/>',
+  quiz:     '<path d="M7 4l-4 4 4 4"/><path d="M3 8h14"/><path d="M17 20l4-4-4-4"/><path d="M21 16H7"/>',
+  mistakes: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v5l3 2"/>',
+  cloze:    '<path d="M8 4H5v16h3"/><path d="M16 4h3v16h-3"/><path d="M10 12h4"/>',
+  tf:       '<path d="M3 12l4 4 6-8"/><path d="M15 6l6 6m0-6l-6 6"/>',
+  talk:     '<path d="M4 5h16v11H9l-5 4z"/>',
+  stories:  '<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M9 9h6"/><path d="M9 13h4"/>'
+};
+const MODES = [
+  { id:"learn",    say:"לימוד מילים",    title:"לימוד מילים",   desc:"שומעים מילה והסבר, וחוזרים אחריי", cmds:["מצב לימוד","לימוד","לימוד מילים","learning mode","learn"] },
+  { id:"quiz",     say:"תרגום",           title:"תרגום",          desc:"שומעים מילה ואומרים אותה בשפה השנייה", flip:true, cmds:["מצב תרגום","תרגום","תרגול","quiz","practice"] },
+  { id:"mistakes", say:"חזרה על טעויות",  title:"חזרה על טעויות", desc:"רק מילים שטעית בהן", flip:true, cmds:["חזרה על טעויות","טעויות","mistakes"] },
+  { id:"cloze",    say:"השלמת משפט",      title:"השלמת משפט",     desc:"משפט עם מילה חסרה, ואומרים את המילה", cmds:["השלמת משפט","השלמה","fill","cloze"] },
+  { id:"tf",       say:"אמת או שקר",      title:"אמת או שקר",     desc:"האם התרגום נכון? עונים נכון או לא נכון", cmds:["אמת או שקר","true or false"] },
+  { id:"talk",     say:"שיחות קצרות",     title:"שיחות קצרות",    desc:"שיחה קצרה עם תורות: אתה עונה במשפט", cmds:["שיחות קצרות","שיחה","שיחות","conversation","dialog"] },
+  { id:"stories",  title:"סיפורים עם שאלות", desc:"בקרוב", soon:true }
+];
+for (const m of MODES) if (m.cmds) COMMANDS["mode_" + m.id] = m.cmds;
 /* ============================================================ */
 
 const SET = CONTENT[ACTIVE_SET];
 const ITEMS = SET.items;
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
-let warnT = null, mode = "learn", dirEnHe = true, expect = null, recCtl = null, idx = 0, running = false, runId = 0, speedIdx = DEFAULT_SPEED, appSpeaking = false, listenOpen = false, micActive = false, answered = null, gotFinal = false, heardBuf = "",  dict = null, sessionOn = false, lastCmdAt = 0, lastFinal = "", wakeCmd = null,
- startedAt = 0, elapsed = 0, timerH = null, voices = [];
+let warnT = null, mode = "learn", dirEnHe = true, expect = null, recCtl = null,
+    idx = 0, seq = 0, reinsert = [], running = false, runId = 0, speedIdx = DEFAULT_SPEED,
+    listenOpen = false, micActive = false, answered = null, gotFinal = false, heardBuf = "",
+    dict = null, sessionOn = false, lastCmdAt = 0, startedAt = 0, elapsed = 0, timerH = null, voices = [];
 
-$("total").textContent = ITEMS.length;
-if (!synth) warn("אין תמיכה בהשמעה קולית",8000);
+/* ---------- התקדמות (נשמרת במכשיר אם אפשר) ---------- */
+const STATS_KEY = "dea.stats.v1";
+let stats = {};
+try{ stats = JSON.parse(localStorage.getItem(STATS_KEY) || "{}") || {}; }catch(e){ stats = {}; }
+const st = i => stats[ITEMS[i].en] || (stats[ITEMS[i].en] = { box: 0, miss: false });
+function saveStats(){ try{ localStorage.setItem(STATS_KEY, JSON.stringify(stats)); }catch(e){} }
+const missCount = () => ITEMS.filter((_, i) => st(i).miss).length;
+function record(i, ok){
+  const s = st(i);
+  if (ok){ s.box = Math.min(5, s.box + 1); if (s.box >= MASTERED_BOX) s.miss = false; }
+  else {
+    s.box = 0; s.miss = true;
+    if (mode !== "mistakes" && !reinsert.some(r => r.i === i)) reinsert.push({ i, n: RETRY_AFTER });   // חזרה מרווחת
+  }
+  saveStats(); updateModeUI();
+}
 
+/* ---------- בחירת הפריט הבא ---------- */
+const count = () => mode === "talk" ? SET.dialogs.length : ITEMS.length;
+function eligible(i){
+  if (mode === "cloze") return !!ITEMS[i].blank;
+  if (mode === "mistakes") return st(i).miss;
+  return true;
+}
+const anyEligible = () => mode === "talk" || ITEMS.some((_, i) => eligible(i));
+function advance(){   // מחזיר true אם התחיל סיבוב חדש
+  const n = count();
+  if (mode === "talk"){ idx = (idx + 1) % n; return idx === 0; }
+  reinsert.forEach(r => r.n--);
+  const k = reinsert.findIndex(r => r.n <= 0 && eligible(r.i));
+  if (k >= 0 && mode !== "mistakes"){ idx = reinsert.splice(k, 1)[0].i; return false; }
+  let wrapped = false;
+  for (let step = 0; step < n; step++){
+    seq = (seq + 1) % n; if (seq === 0) wrapped = true;
+    if (eligible(seq)){ idx = seq; return wrapped; }
+  }
+  return wrapped;
+}
+
+/* ---------- שמע ---------- */
 function loadVoices(){ try{ voices = synth.getVoices(); }catch(e){} }
 if (synth){ loadVoices(); synth.onvoiceschanged = loadVoices; }
-
 function pickVoice(lang){
   const base = lang.split("-")[0];
   const match = voices.filter(v => v.lang.replace("_","-").startsWith(base));
@@ -123,47 +232,60 @@ function pickVoice(lang){
 }
 function speak(text, lang, rate, id){
   return new Promise(res => {
-    if (!synth || id !== runId) return res();
+    if (!synth || id !== runId || !text) return res();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang; u.rate = rate;
     const v = pickVoice(lang); if (v) u.voice = v;
     let done = false;
-    const fin = () => { if (!done){ done = true; clearTimeout(t); appSpeaking = false; res(); } };
+    const fin = () => { if (!done){ done = true; clearTimeout(t); res(); } };
     const t = setTimeout(fin, 3000 + text.length * 250 / rate);   // גיבוי אם onend לא מופעל
     u.onend = fin; u.onerror = fin;
-    appSpeaking = true;
     try{ synth.speak(u); }catch(e){ fin(); }
   });
 }
+const say = (text, id = runId) => speak(text, SET.learnerLang, 1, id);
 const wait = (ms, id) => new Promise(res => {
   const t0 = Date.now();
   (function tick(){ if (id !== runId || Date.now() - t0 >= ms) return res(); setTimeout(tick, 100); })();
 });
+function warn(t, ms){ const w = $("warn"); w.textContent = t; clearTimeout(warnT); if (t) warnT = setTimeout(() => { w.textContent = ""; }, ms || 4000); }
+function setMic(txt){ $("mic").textContent = txt; }
+if (!synth) warn("אין תמיכה בהשמעה קולית", 8000);
 
-function show(i, status){
-  $("pos").textContent = i + 1;
-  $("en").style.direction = "ltr"; $("he").style.direction = "rtl";
-  $("en").textContent = ITEMS[i].en;
-  $("he").textContent = ITEMS[i].he;
-  $("prog").style.width = ((i + 1) / ITEMS.length * 100) + "%";
-  $("status").textContent = status || "";
+/* ---------- תצוגה ---------- */
+function bar(i){ $("pos").textContent = i + 1; $("prog").style.width = ((i + 1) / count() * 100) + "%"; }
+function setCard(big, small, status, bigRtl, smallRtl){
+  $("en").style.direction = bigRtl ? "rtl" : "ltr";
+  $("he").style.direction = smallRtl === false ? "ltr" : "rtl";
+  $("en").textContent = big; $("he").textContent = small; $("status").textContent = status || "";
 }
-
+function show(i, status){ bar(i); setCard(ITEMS[i].en, ITEMS[i].he, status); }
 function showQuiz(i, status, reveal){
   const it = ITEMS[i], fromHe = !dirEnHe;
-  $("pos").textContent = i + 1;
-  $("en").style.direction = fromHe ? "rtl" : "ltr";
-  $("he").style.direction = fromHe ? "ltr" : "rtl";
-  $("en").textContent = fromHe ? it.he : it.en;
-  $("he").textContent = reveal ? (fromHe ? it.en : it.he) : "?";
-  $("prog").style.width = ((i + 1) / ITEMS.length * 100) + "%";
-  $("status").textContent = status || "";
+  bar(i);
+  setCard(fromHe ? it.he : it.en, reveal ? (fromHe ? it.en : it.he) : "?", status, fromHe, !fromHe);
 }
-function refreshCard(status){ mode === "quiz" ? showQuiz(idx, status, false) : show(idx, status); }
-function setRecLang(l){ if (recCtl) recCtl.setLang(l); }
+function clozeParts(it){
+  const k = it.en.toLowerCase().indexOf(it.blank.toLowerCase());
+  return k < 0 ? null : [it.en.slice(0, k), it.en.slice(k + it.blank.length)];
+}
+function showCloze(i, status, reveal){
+  const it = ITEMS[i], p = it.blank && clozeParts(it);
+  if (!p) return show(i, status);
+  bar(i); setCard(reveal ? it.en : (p[0] + "____" + p[1]), it.he, status);
+}
+function showTalk(line, hint, status){ bar(idx); setCard(line, hint, status); }
+function refreshCard(status){
+  if (mode === "quiz" || mode === "mistakes") showQuiz(idx, status, false);
+  else if (mode === "cloze") showCloze(idx, status, false);
+  else if (mode === "talk") showTalk("", SET.dialogs[idx].title, status);
+  else show(idx, status);
+}
+const setTotal = () => { $("total").textContent = count(); };
 
-/* ---------- בדיקת הגייה ---------- */
+/* ---------- בדיקת תשובות ---------- */
 const normEn = t => (t||"").toLowerCase().replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim();
+const normHe = t => (t||"").replace(/[֑-ׇ]/g,"").replace(/[^א-ת0-9 ]/g," ").replace(/\s+/g," ").trim();
 function sim(a, b){
   if (!a || !b) return 0;
   const m = a.length, n = b.length, d = Array.from({length:m+1}, (_,i) => [i]);
@@ -172,8 +294,14 @@ function sim(a, b){
     d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
   return 1 - d[m][n] / Math.max(m, n);
 }
-const normHe = t => (t||"").replace(/[\u0591-\u05C7]/g,"").replace(/[^\u05D0-\u05EA0-9 ]/g," ").replace(/\s+/g," ").trim();
+function tfVerdict(text){   // true / false / null (לא ברור)
+  const h = " " + (text||"").toLowerCase().replace(/[^a-zא-ת ]/g," ").replace(/\s+/g," ") + " ";
+  if (/ (לא|false|no|wrong|שקר) /.test(h)) return false;
+  if (/ (נכון|כן|true|yes|correct|אמת) /.test(h)) return true;
+  return null;
+}
 function matches(heard, target, lang){
+  if (lang === "tf") return tfVerdict(heard) === target;
   const he = lang === "he", nf = he ? normHe : normEn, th = he ? HE_THRESHOLD : MATCH_THRESHOLD;
   const h = nf(heard); if (!h) return false;
   return [].concat(target).some(x => { const t = nf(x); return t && (h === t || h.includes(t) || sim(h, t) >= th); });
@@ -181,22 +309,25 @@ function matches(heard, target, lang){
 const CORRECT = ["יפה!","מצוין!","נכון!"], WRONG = ["לא נכון, נסה שוב","כמעט, נסה שוב"], NOHEAR = ["לא שמעתי, נסה שוב"];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
-async function listenForAnswer(target, lang, id){
+async function listenForAnswer(target, lang, id, ms){
   answered = null; heardBuf = ""; gotFinal = false; expect = { text: target, lang };
   await wait(250, id);                        // מחכים שההד של הרמקול ייגמר
   if (id !== runId){ expect = null; return "abort"; }
   listenOpen = true;
   $("status").textContent = "🎤";
   const t0 = Date.now();
-  while (id === runId && Date.now() - t0 < LISTEN_WINDOW_MS && answered === null && !gotFinal) await wait(100, id);
+  while (id === runId && Date.now() - t0 < (ms || LISTEN_WINDOW_MS) && answered === null && !gotFinal) await wait(100, id);
   listenOpen = false;
   const ok = answered === "ok" || (heardBuf && matches(heardBuf, target, lang));
   expect = null;
   if (id !== runId) return "abort";
   if (ok) return "ok";
+  if (lang === "tf") return tfVerdict(heardBuf) === null ? "none" : "bad";
   return heardBuf ? "bad" : "none";
 }
+function setRecLang(l){ if (recCtl) recCtl.setLang(l); }
 
+/* ---------- מצבי הלימוד ---------- */
 async function learnItem(id){
   const it = ITEMS[idx], r = SPEEDS[speedIdx].r;
   setRecLang(RECOGNITION_LANG);
@@ -208,66 +339,175 @@ async function learnItem(id){
   if (id !== runId) return;
   $("status").textContent = "🎤 חזור אחריי";
   await speak("חזור אחריי", SET.learnerLang, r, id);
+  let first = null;
   for (let attempt = 0; attempt < MAX_TRIES && id === runId; attempt++){
     await speak(it.en, SET.targetLang, r, id);
     if (id !== runId) return;
     if (!micActive){                      // אין מיקרופון – אי אפשר לבדוק, ממשיכים בלי לשפוט
       $("status").textContent = "🎤";
-      listenOpen = false;
       await wait(REPEAT_PAUSE_MS, id);
       break;
     }
     const res = await listenForAnswer(it.en, "en", id);
     if (res === "abort") return;
-    if (res === "ok"){ $("status").textContent = "✅"; await say(pick(CORRECT)); break; }
+    if (first === null) first = res === "ok";
+    if (res === "ok"){ $("status").textContent = "✅"; await say(pick(CORRECT), id); break; }
     $("status").textContent = res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי";
-    await say(pick(res === "bad" ? WRONG : NOHEAR));
+    await say(pick(res === "bad" ? WRONG : NOHEAR), id);
     await wait(GAP_MS, id);
   }
+  if (first !== null && id === runId) record(idx, first);
 }
 
-/* מצב תרגום: האפליקציה אומרת מילה בשפה אחת, המשתמש אומר אותה בשפה השנייה */
+/* תרגום וחזרה על טעויות: האפליקציה אומרת מילה בשפה אחת, המשתמש בשנייה */
 async function quizItem(id){
   const it = ITEMS[idx], r = SPEEDS[speedIdx].r, fromHe = !dirEnHe;
   const promptText = fromHe ? it.he : it.en, promptLang = fromHe ? SET.learnerLang : SET.targetLang;
   const ansText = fromHe ? it.en : it.he,    ansLang = fromHe ? SET.targetLang : SET.learnerLang;
   const answers = fromHe ? [it.en] : [it.he].concat(it.heAlt || []);
+  let scored = false;
   setRecLang(fromHe ? "en-US" : "he-IL");
   for (let attempt = 0; attempt < QUIZ_TRIES && id === runId; attempt++){
     showQuiz(idx, "🔊", false);
     await speak(promptText, promptLang, r, id);
     if (id !== runId) return;
-    if (!micActive){                      // בלי מיקרופון: חושבים בראש ואז שומעים את התשובה
-      showQuiz(idx, "🤔", false);
-      await wait(REPEAT_PAUSE_MS + 1000, id);
-      break;
-    }
+    if (!micActive){ showQuiz(idx, "🤔", false); await wait(REPEAT_PAUSE_MS + 1000, id); break; }
+    scored = true;
     const res = await listenForAnswer(answers, fromHe ? "en" : "he", id);
     if (res === "abort") return;
-    if (res === "ok"){ showQuiz(idx, "✅", true); await say(pick(CORRECT)); await wait(GAP_MS, id); return; }
+    if (res === "ok"){ record(idx, attempt === 0); showQuiz(idx, "✅", true); await say(pick(CORRECT), id); await wait(GAP_MS, id); return; }
     if (attempt < QUIZ_TRIES - 1){
       showQuiz(idx, res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי", false);
-      await say(pick(res === "bad" ? WRONG : NOHEAR));
+      await say(pick(res === "bad" ? WRONG : NOHEAR), id);
       await wait(GAP_MS, id);
     }
   }
   if (id !== runId) return;
+  if (scored) record(idx, false);
   showQuiz(idx, "💡", true);
-  await say("התשובה");
+  await say("התשובה", id);
   await speak(ansText, ansLang, r, id);
   await wait(GAP_MS, id);
 }
 
-async function lesson(id){
-  while (id === runId && running){
-    if (mode === "quiz") await quizItem(id); else await learnItem(id);
+/* השלמת משפט */
+async function clozeItem(id){
+  const it = ITEMS[idx], r = SPEEDS[speedIdx].r, p = clozeParts(it);
+  if (!p){ return; }
+  let scored = false;
+  setRecLang("en-US");
+  for (let attempt = 0; attempt < QUIZ_TRIES && id === runId; attempt++){
+    showCloze(idx, "🔊", false);
+    if (attempt === 0){ await speak(it.he, SET.learnerLang, r, id); await wait(GAP_MS, id); }
+    await speak(p[0], SET.targetLang, r, id);
+    await wait(700, id);                                  // "הפסקה" במקום המילה החסרה
+    await speak(p[1], SET.targetLang, r, id);
     if (id !== runId) return;
-    idx = (idx + 1) % ITEMS.length;
-    if (idx === 0){ refreshCard("🔁 מתחילים מחדש"); await speak("סיבוב חדש", SET.learnerLang, 1, id); }
+    if (!micActive){ showCloze(idx, "🤔", false); await wait(REPEAT_PAUSE_MS + 1000, id); break; }
+    scored = true;
+    const res = await listenForAnswer(it.blank, "en", id);
+    if (res === "abort") return;
+    if (res === "ok"){ record(idx, attempt === 0); showCloze(idx, "✅", true); await say(pick(CORRECT), id); await wait(GAP_MS, id); return; }
+    if (attempt < QUIZ_TRIES - 1){
+      showCloze(idx, res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי", false);
+      await say(pick(res === "bad" ? WRONG : NOHEAR), id);
+      await wait(GAP_MS, id);
+    }
+  }
+  if (id !== runId) return;
+  if (scored) record(idx, false);
+  showCloze(idx, "💡", true);
+  await say("המילה החסרה", id);
+  await speak(it.blank, SET.targetLang, r, id);
+  await speak(it.en, SET.targetLang, r, id);
+  await wait(GAP_MS, id);
+}
+
+/* אמת או שקר */
+async function tfItem(id){
+  const it = ITEMS[idx], r = SPEEDS[speedIdx].r;
+  const truth = Math.random() < 0.5;
+  let other = idx; while (other === idx) other = Math.floor(Math.random() * ITEMS.length);
+  const shownHe = truth ? it.he : ITEMS[other].he;
+  setRecLang("he-IL");
+  bar(idx); setCard(it.en, shownHe + " ?", "🔊");
+  await speak(it.en, SET.targetLang, r, id);
+  await wait(GAP_MS, id);
+  await speak(shownHe, SET.learnerLang, r, id);
+  await wait(GAP_MS, id);
+  await speak("נכון או לא נכון?", SET.learnerLang, r, id);
+  if (id !== runId) return;
+  let res = null;
+  if (!micActive){ $("status").textContent = "🤔"; await wait(REPEAT_PAUSE_MS + 1000, id); }
+  else {
+    res = await listenForAnswer(truth, "tf", id);
+    if (res === "none"){ $("status").textContent = "🔇 לא שמעתי"; await say(pick(NOHEAR), id); res = await listenForAnswer(truth, "tf", id); }
+    if (res === "abort") return;
+    if (res === "ok"){ record(idx, true); $("status").textContent = "✅"; await say(pick(CORRECT), id); await wait(GAP_MS, id); return; }
+    record(idx, false);
+  }
+  if (id !== runId) return;
+  setCard(it.en, it.he, "💡");
+  await say(truth ? "התשובה: נכון" : "התשובה: לא נכון. התרגום הנכון", id);
+  if (!truth){ await speak(it.he, SET.learnerLang, r, id); }
+  await wait(GAP_MS, id);
+}
+
+/* שיחה קצרה */
+async function talkItem(id){
+  const d = SET.dialogs[idx], r = SPEEDS[speedIdx].r;
+  setRecLang("en-US");
+  showTalk("", d.title, "💬");
+  await say("שיחה: " + d.title, id);
+  await wait(GAP_MS, id);
+  for (const t of d.turns){
+    if (id !== runId) return;
+    if (t.who === "app"){
+      showTalk(t.en, t.he, "🔊");
+      await speak(t.en, SET.targetLang, r, id);
+      await wait(300, id);
+      await speak(t.he, SET.learnerLang, r, id);
+      await wait(GAP_MS, id);
+      continue;
+    }
+    showTalk("…", t.he, "🎤 תורך");
+    await say("תורך: " + t.he, id);
+    let done = false;
+    for (let a = 0; a < 2 && id === runId; a++){
+      if (!micActive){ await wait(REPEAT_PAUSE_MS + 1500, id); break; }
+      const res = await listenForAnswer(t.en, "en", id, 6000);
+      if (res === "abort") return;
+      if (res === "ok"){ showTalk(t.en, t.he, "✅"); await say(pick(CORRECT), id); done = true; break; }
+      if (a === 0){ showTalk("…", t.he, res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי"); await say(pick(res === "bad" ? WRONG : NOHEAR), id); await wait(GAP_MS, id); }
+    }
+    if (!done && id === runId){
+      showTalk(t.en, t.he, "💡");
+      await say("אפשר לומר", id);
+      await speak(t.en, SET.targetLang, r, id);
+      await wait(GAP_MS, id);
+    }
   }
 }
 
-function cancelSpeech(){ runId++; try{ synth && synth.cancel(); }catch(e){} }
+const ITEM_FN = { learn: learnItem, quiz: quizItem, mistakes: quizItem, cloze: clozeItem, tf: tfItem, talk: talkItem };
+
+async function lesson(id){
+  while (id === runId && running){
+    if (!anyEligible()){
+      const msg = mode === "mistakes" ? "אין טעויות לחזרה. עוברים לתרגום" : "אין תוכן למצב הזה. עוברים ללימוד";
+      refreshCard("");
+      await say(msg, id); if (id !== runId) return;
+      mode = mode === "mistakes" ? "quiz" : "learn"; seq = idx; updateModeUI(); setTotal(); refreshCard("");
+      continue;
+    }
+    if (!eligible(idx)) advance();
+    await ITEM_FN[mode](id);
+    if (id !== runId) return;
+    if (advance()){ refreshCard("🔁 מתחילים מחדש"); await speak("סיבוב חדש", SET.learnerLang, 1, id); }
+  }
+}
+
+function cancelSpeech(){ runId++; listenOpen = false; try{ synth && synth.cancel(); }catch(e){} }
 function restart(){ cancelSpeech(); if (running) lesson(runId); }
 
 function tickClock(){
@@ -281,9 +521,54 @@ async function wakeLock(on){
   }catch(e){}
 }
 
-/* ---------- פקודות קוליות (dictation) ---------- */
-function warn(t,ms){ const w=$("warn"); w.textContent=t; clearTimeout(warnT); if(t) warnT=setTimeout(()=>{w.textContent=""},ms||4000); }
-function setMic(txt){ $("mic").textContent = txt; }
+/* ---------- בחירת מצב (עמוד לימוד) ---------- */
+const flipLabel = () => dirEnHe ? "מאנגלית לעברית" : "מעברית לאנגלית";
+function buildModeList(){
+  $("modeList").innerHTML = MODES.map(m =>
+    `<div class="mc${m.soon ? " soon" : ""}" data-mode="${m.id}" role="button">
+       <svg viewBox="0 0 24 24">${ICONS[m.id] || ""}</svg>
+       <div><b>${m.title}</b><span class="desc">${m.desc}</span>${m.flip ? '<button class="mode flip" hidden></button>' : ""}</div>
+     </div>`).join("");
+  for (const el of $("modeList").children){
+    const m = MODES.find(x => x.id === el.dataset.mode);
+    if (m.soon) continue;
+    el.onclick = () => applyMode(m.id, false);
+    const f = el.querySelector(".flip");
+    if (f) f.onclick = e => { e.stopPropagation(); applyDir(!dirEnHe, false); };
+  }
+}
+function updateModeUI(){
+  for (const el of $("modeList").children){
+    const id = el.dataset.mode, m = MODES.find(x => x.id === id);
+    el.classList.toggle("on", id === mode);
+    const f = el.querySelector(".flip");
+    if (f){ f.hidden = id !== mode; f.textContent = flipLabel(); }
+    if (id === "mistakes"){ const n = missCount(); el.querySelector(".desc").textContent = n === 1 ? "מילה אחת לחזרה" : n ? n + " מילים לחזרה" : "אין טעויות כרגע"; }
+  }
+}
+function switchAnnounce(text){
+  if (running){ cancelSpeech(); const id = runId; say(text, id).then(() => { if (id === runId && running) lesson(runId); }); }
+  else refreshCard("⏸ מושהה");
+}
+function applyMode(m, announce){
+  if (m === mode) return;
+  if (m === "talk" || mode === "talk"){ idx = 0; }
+  mode = m; seq = idx; reinsert = [];
+  updateModeUI(); setTotal(); refreshCard("");
+  if (announce) switchAnnounce(MODES.find(x => x.id === m).say); else if (running) restart();
+}
+function applyDir(d, announce){
+  dirEnHe = d; updateModeUI(); refreshCard("");
+  const usesDir = mode === "quiz" || mode === "mistakes";
+  if (announce && usesDir) switchAnnounce(d ? "מאנגלית לעברית" : "מעברית לאנגלית"); else if (running) restart();
+}
+function applySpeed(i, announce){
+  speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i));
+  $("btnSlow").firstChild.textContent = SPEEDS[speedIdx].label;
+  if (announce) switchAnnounce("מהירות " + SPEEDS[speedIdx].label); else if (running) restart();
+}
+
+/* ---------- פקודות קוליות ---------- */
 function norm(s){ return (s||"").toLowerCase().replace(/[.,!?'"׳״]/g," ").replace(/\s+/g," ").trim(); }
 function detect(text){
   const t = " " + norm(text) + " ";
@@ -296,43 +581,19 @@ function detect(text){
     }
   return best;
 }
-function say(text){ return speak(text, SET.learnerLang, 1, runId); }
-function applySpeed(i, announce){
-  speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i));
-  $("btnSlow").firstChild.textContent = SPEEDS[speedIdx].label;
-  if (announce && running){ cancelSpeech(); const id = runId; say("מהירות " + SPEEDS[speedIdx].label).then(() => { if (id === runId && running) lesson(runId); }); }
-  else if (running) restart();
-}
-function updateModeUI(){
-  $("mLearn").classList.toggle("on", mode === "learn");
-  $("mQuiz").classList.toggle("on", mode === "quiz");
-  $("mFlip").style.display = mode === "quiz" ? "" : "none";
-  $("mFlip").textContent = dirEnHe ? "מאנגלית לעברית" : "מעברית לאנגלית";
-}
-function switchAnnounce(text){
-  if (running){ cancelSpeech(); const id = runId; say(text).then(() => { if (id === runId && running) lesson(runId); }); }
-  else refreshCard(running ? "" : "⏸ מושהה");
-}
-function applyMode(m, announce){
-  mode = m; updateModeUI(); refreshCard("");
-  if (announce) switchAnnounce(m === "quiz" ? "מצב תרגום" : "מצב לימוד"); else if (running) restart();
-}
-function applyDir(d, announce){
-  dirEnHe = d; updateModeUI(); refreshCard("");
-  if (announce && mode === "quiz") switchAnnounce(d ? "מאנגלית לעברית" : "מעברית לאנגלית"); else if (running) restart();
-}
+function nextItem(){ advance(); refreshCard(""); restart(); }
 function runCommand(cmd){
+  if (cmd.startsWith("mode_")){ applyMode(cmd.slice(5), true); return; }
   switch(cmd){
     case "stop":   if (running) stop(); break;
     case "resume": if (!running) start(true); break;
     case "repeat": if (running){ refreshCard(""); restart(); } break;
-    case "next":   if (running){ idx = (idx + 1) % ITEMS.length; refreshCard(""); restart(); } break;
-    case "modeLearn": if (mode !== "learn") applyMode("learn", true); break;
-    case "modeQuiz":  if (mode !== "quiz") applyMode("quiz", true); break;
-    case "flip":   applyDir(!dirEnHe, true); break;
+    case "next":   if (running) nextItem(); break;
     case "slower": applySpeed(speedIdx - 1, true); break;
     case "faster": applySpeed(speedIdx + 1, true); break;
     case "normal": applySpeed(DEFAULT_SPEED, true); break;
+    case "end":    endTrip(); break;
+    case "flip":   applyDir(!dirEnHe, true); break;
   }
 }
 function onHeard(text, isFinal){
@@ -345,7 +606,7 @@ function onHeard(text, isFinal){
   const cmd = detect(text);
   if (!cmd){ if (listenOpen && running && expect && isFinal) gotFinal = true; return; }
   // בזמן שהאפליקציה מדברת מקשיבים רק ל"עצור" (כדי שלא תזהה את עצמה); במושהה – מקשיבים ל"המשך"
-  const allowed = !running ? cmd === "resume" || cmd === "normal" : (listenOpen || cmd === "stop");
+  const allowed = !running ? cmd === "resume" || cmd === "normal" || cmd === "end" : (listenOpen || cmd === "stop");
   if (!allowed) return;
   if (Date.now() - lastCmdAt < 1800) return;
   lastCmdAt = Date.now();
@@ -365,14 +626,14 @@ async function initDictation(){
       rec.onend = () => { starting = false; micActive = false; setMic("🎙 כבוי");
         if (switching){ switching = false; restarts = 0; setTimeout(() => { try{ rec.start(); }catch(e){} }, 300); return; }
         if (sessionOn && !denied && canRestart && restarts++ < 3) setTimeout(() => { try{ rec.start(); }catch(e){} }, 800);
-        else if (sessionOn && !denied) warn("ההאזנה הסתיימה – פקודות קוליות כבויות",8000); };
+        else if (sessionOn && !denied) warn("ההאזנה הסתיימה – פקודות קוליות כבויות", 8000); };
       rec.onerror = e => { starting = false; micActive = false; if (e.error === "no-speech" || e.error === "aborted") return; denied = true; setMic("🎙 כבוי"); warn(e.error === "not-allowed" || e.error === "service-not-allowed" ? "המיקרופון חסום כאן" : "שגיאת זיהוי דיבור: " + e.error, 10000); };
-      recCtl = { setLang(l){ if (rec.lang === l) return; rec.lang = l; if (micActive){ switching = true; try{ rec.abort(); }catch(e){} } } };
+      recCtl = { stop(){ try{ rec.abort(); }catch(e){} }, setLang(l){ if (rec.lang === l) return; rec.lang = l; if (micActive){ switching = true; try{ rec.abort(); }catch(e){} } } };
       dict = { start(){ if (!micActive && !denied && !starting){ starting = true; try{ rec.start(); }catch(e){ starting = false; } } return Promise.resolve(); } };
       setMic("🎙 מוכן"); return;
     }
   }
-  if (!dict){ setMic("🎙 לא זמין"); warn("פקודות קוליות לא זמינות כאן",8000); return; }
+  if (!dict){ setMic("🎙 לא זמין"); warn("פקודות קוליות לא זמינות כאן", 8000); return; }
   setMic("🎙 מוכן");
   dict.onPartial(({text}) => onHeard(text));
   dict.onFinal(({text}) => onHeard(text, true));
@@ -385,12 +646,14 @@ async function initDictation(){
 }
 function startListening(){
   if (!dict) return;
-  try{ dict.start().catch(e => { setMic("🎙 כבוי"); warn("המיקרופון לא אושר",8000); }); }catch(e){}
+  try{ dict.start().catch(e => { setMic("🎙 כבוי"); warn("המיקרופון לא אושר", 8000); }); }catch(e){}
 }
-initDictation();
 
+/* ---------- נסיעה ---------- */
+function showPage(drive){ $("pageLearn").hidden = drive; $("pageDrive").hidden = !drive; }
 function start(fromVoice){
-  if (!fromVoice){ sessionOn = true; startListening(); }   // חייב לקרות ישירות מלחיצת המשתמש
+  if (!fromVoice){ sessionOn = true; startListening(); refreshCard(""); }   // חייב לקרות ישירות מלחיצת המשתמש
+  showPage(true); $("btnEnd").hidden = true;
   running = true; startedAt = Date.now();
   clearInterval(timerH); timerH = setInterval(tickClock, 500);
   $("btnMain").textContent = "עצור"; $("btnMain").classList.add("stop");
@@ -402,26 +665,37 @@ function stop(){
   running = false; cancelSpeech(); clearInterval(timerH); tickClock();
   $("btnMain").textContent = "המשך"; $("btnMain").classList.remove("stop");
   $("status").textContent = "⏸ מושהה";
+  $("btnEnd").hidden = false;
+  setRecLang("he-IL");   // במושהה מקשיבים ל"המשך" בעברית
   wakeLock(false);
 }
+function endTrip(){
+  if (running) stop();
+  sessionOn = false; if (recCtl) recCtl.stop();
+  elapsed = 0; idx = 0; seq = 0; reinsert = []; tickClock();
+  $("btnMain").textContent = "עצור"; $("btnMain").classList.add("stop");
+  updateModeUI(); showPage(false); warn("", 1);
+}
 
+$("btnStart").onclick = () => start();
+$("btnEnd").onclick = () => endTrip();
 $("btnMain").onclick = () => running ? stop() : start();
-$("btnNext").onclick = () => { idx = (idx + 1) % ITEMS.length; refreshCard(running ? "" : "⏸ מושהה"); restart(); };
+$("btnNext").onclick = () => { advance(); refreshCard(running ? "" : "⏸ מושהה"); restart(); };
 $("btnBack").onclick = () => { refreshCard(running ? "" : "⏸ מושהה"); restart(); };           // חזרה על הפריט הנוכחי
-$("btnBack").addEventListener("dblclick", () => { idx = (idx - 1 + ITEMS.length) % ITEMS.length; refreshCard(""); restart(); });
-$("mLearn").onclick = () => applyMode("learn", false);
-$("mQuiz").onclick = () => applyMode("quiz", false);
-$("mFlip").onclick = () => applyDir(!dirEnHe, false);
+$("btnBack").addEventListener("dblclick", () => { idx = (idx - 1 + count()) % count(); seq = idx; refreshCard(""); restart(); });
 $("btnSlow").onclick = () => applySpeed((speedIdx + 1) % SPEEDS.length, false);
+for (const id of ["navHome","navStats","navSet"]) $(id).onclick = () => warn("בקרוב", 2000);
 document.addEventListener("keydown", e => {
-  if (e.key === " ") { e.preventDefault(); $("btnMain").click(); }
-  if (e.key === "ArrowLeft") $("btnNext").click();
-  if (e.key === "ArrowRight") $("btnBack").click();
+  if (e.key === " ") { e.preventDefault(); (running || !$("pageDrive").hidden ? $("btnMain") : $("btnStart")).click(); }
+  if (e.key === "ArrowLeft" && !$("pageDrive").hidden) $("btnNext").click();
+  if (e.key === "ArrowRight" && !$("pageDrive").hidden) $("btnBack").click();
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden && running) stop(); }); // בטיחות: עצירה כשעוזבים את המסך
 
+buildModeList(); updateModeUI(); setTotal();
 $("btnSlow").firstChild.textContent = SPEEDS[speedIdx].label;
-show(0, 'לחץ "התחל נסיעה" ושמע');
+refreshCard("");
+initDictation();
 </script>
 </body>
 </html>
