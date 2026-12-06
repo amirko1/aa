@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>אנגלית בנהיגה – מסך נסיעה</title>
+<style>
+:root{--bg:#05070a;--panel:#10151c;--line:#232c38;--text:#f2f5f8;--dim:#8a97a6;--go:#1fb86a;--stop:#e5484d;--accent:#5aa9ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100%;display:flex;flex-direction:column;gap:12px;padding:14px;max-width:760px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:clamp(20px,5vw,30px);color:var(--dim)}
+.top b{color:var(--text);font-variant-numeric:tabular-nums}
+.card{flex:1;min-height:0;background:var(--panel);border:2px solid var(--line);border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;gap:14px}
+.status{font-size:clamp(20px,5vw,28px);color:var(--accent);min-height:1.4em}
+.en{direction:ltr;unicode-bidi:isolate;font-size:clamp(44px,13vw,92px);font-weight:800;line-height:1.1;word-break:break-word}
+.he{font-size:clamp(30px,8vw,52px);color:var(--dim)}
+.bar{height:10px;width:100%;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.big{height:clamp(110px,22vh,170px);border:0;border-radius:28px;font-size:clamp(40px,11vw,68px);font-weight:800;color:#fff;background:var(--go);cursor:pointer;width:100%}
+.big.stop{background:var(--stop)}
+.big:active{filter:brightness(.8)}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sm{height:clamp(84px,15vh,120px);border:2px solid var(--line);border-radius:24px;background:var(--panel);color:var(--text);font-size:clamp(24px,6.5vw,38px);font-weight:700;cursor:pointer}
+.sm:active{background:var(--line)}
+.sm small{display:block;font-size:.55em;color:var(--dim);font-weight:500;margin-top:2px}
+.warn{color:#ffb454;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.warn:empty{display:none}
+</style>
+<div id="app">
+  <div class="top"><span>⏱ <b id="clock">00:00</b></span><span id="mic">🎙 כבוי</span><span><b id="pos">0</b> / <b id="total">0</b></span></div>
+  <div class="card">
+    <div class="status" id="status">לחץ "התחל נסיעה" ושמע</div>
+    <div class="en" id="en">English</div>
+    <div class="he" id="he">&nbsp;</div>
+    <div class="bar"><i id="prog"></i></div>
+  </div>
+  <div class="warn" id="warn"></div>
+  <div class="row">
+    <button class="sm" id="btnBack">חזור<small>↺</small></button>
+    <button class="sm" id="btnSlow">רגיל<small>מהירות</small></button>
+    <button class="sm" id="btnNext">הבא<small>⏭</small></button>
+  </div>
+  <button class="big" id="btnMain">התחל נסיעה</button>
+</div>
+
+<script>
+/* ============================================================
+   מאגר המילים – כאן מוסיפים תוכן. כל שילוב lang/target/level = סט נפרד.
+   להרחבה: הוסיפו שורות למערך, או הוסיפו מפתח חדש ל-CONTENT (למשל "he>es:beginner").
+   ============================================================ */
+const CONTENT = {
+  "he>en:beginner": {
+    learnerLang: "he-IL",   // שפת ההסברים
+    targetLang:  "en-US",   // שפת היעד
+    items: [
+      { en: "delay",              he: "עיכוב" },
+      { en: "The flight has a delay.", he: "בטיסה יש עיכוב" },
+      { en: "Hello",              he: "שלום" },
+      { en: "Thank you",          he: "תודה" },
+      { en: "Please",             he: "בבקשה" },
+      { en: "Where is the station?", he: "איפה התחנה?" },
+      { en: "How much is it?",    he: "כמה זה עולה?" },
+      { en: "I need help",        he: "אני צריך עזרה" },
+      { en: "Water",              he: "מים" },
+      { en: "See you tomorrow",   he: "נתראה מחר" }
+    ]
+  }
+};
+const ACTIVE_SET = "he>en:beginner";
+const SPEEDS = [{r:1.0,label:"מהר"},{r:0.8,label:"רגיל"},{r:0.62,label:"לאט"},{r:0.45,label:"לאט מאוד"}];
+const DEFAULT_SPEED = 2;   // מתחילים לאט
+const GAP_MS = 900;
+const MAX_TRIES = 3;           // כמה ניסיונות לפני שממשיכים הלאה
+const MATCH_THRESHOLD = 0.72;  // סף דמיון להגייה נכונה (0-1)
+const RECOGNITION_LANG = "en-US"; // שפת הזיהוי בקובץ העצמאי        // רווח בין חלקי השיעור
+/* פקודות קוליות – מילות מפתח (עברית + אנגלית). הוסיפו כאן ניסוחים נוספים. */
+const COMMANDS = {
+  stop:   ["עצור","תעצור","עצירה","סטופ","stop","pause"],
+  resume: ["המשך","תמשיך","התחל","תתחיל","start","continue","resume"],
+  repeat: ["חזור","תחזור","שוב","עוד פעם","repeat","again"],
+  next:   ["הבא","הבאה","דלג","תדלג","next","skip"],
+  slower: ["לאט יותר","לאט","יותר לאט","slower","slow"],
+  faster: ["מהר יותר","מהר","יותר מהר","faster","fast"],
+  normal: ["רגיל","רגילה","מהירות רגילה","normal"]
+};
+const LISTEN_WINDOW_MS = 6000;  // חלון האזנה לפקודות אחרי כל פריט
+const REPEAT_PAUSE_MS = 6000;   // זמן לחזרה של המשתמש
+/* ============================================================ */
+
+const SET = CONTENT[ACTIVE_SET];
+const ITEMS = SET.items;
+const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
+let idx = 0, running = false, runId = 0, speedIdx = DEFAULT_SPEED, appSpeaking = false, listenOpen = false, micActive = false, answered = null, heardBuf = "",  dict = null, sessionOn = false, lastCmdAt = 0, lastFinal = "", wakeCmd = null,
+ startedAt = 0, elapsed = 0, timerH = null, voices = [];
+
+$("total").textContent = ITEMS.length;
+if (!synth) warn("אין תמיכה בהשמעה קולית",8000);
+
+function loadVoices(){ try{ voices = synth.getVoices(); }catch(e){} }
+if (synth){ loadVoices(); synth.onvoiceschanged = loadVoices; }
+
+function pickVoice(lang){
+  const base = lang.split("-")[0];
+  const match = voices.filter(v => v.lang.replace("_","-").startsWith(base));
+  // קולות מקומיים מכבדים שינוי מהירות; קולות רשת לעיתים מתעלמים ממנו
+  return match.find(v => v.lang.replace("_","-") === lang && v.localService) || match.find(v => v.localService) || match.find(v => v.lang.replace("_","-") === lang) || match[0] || null;
+}
+function speak(text, lang, rate, id){
+  return new Promise(res => {
+    if (!synth || id !== runId) return res();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang; u.rate = rate;
+    const v = pickVoice(lang); if (v) u.voice = v;
+    let done = false;
+    const fin = () => { if (!done){ done = true; clearTimeout(t); appSpeaking = false; res(); } };
+    const t = setTimeout(fin, 3000 + text.length * 250 / rate);   // גיבוי אם onend לא מופעל
+    u.onend = fin; u.onerror = fin;
+    appSpeaking = true;
+    try{ synth.speak(u); }catch(e){ fin(); }
+  });
+}
+const wait = (ms, id) => new Promise(res => {
+  const t0 = Date.now();
+  (function tick(){ if (id !== runId || Date.now() - t0 >= ms) return res(); setTimeout(tick, 100); })();
+});
+
+function show(i, status){
+  $("pos").textContent = i + 1;
+  $("en").textContent = ITEMS[i].en;
+  $("he").textContent = ITEMS[i].he;
+  $("prog").style.width = ((i + 1) / ITEMS.length * 100) + "%";
+  $("status").textContent = status || "";
+}
+
+/* ---------- בדיקת הגייה ---------- */
+const normEn = t => (t||"").toLowerCase().replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim();
+function sim(a, b){
+  if (!a || !b) return 0;
+  const m = a.length, n = b.length, d = Array.from({length:m+1}, (_,i) => [i]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return 1 - d[m][n] / Math.max(m, n);
+}
+function matches(heard, target){
+  const h = normEn(heard), t = normEn(target);
+  if (!h) return false;
+  return h === t || h.includes(t) || sim(h, t) >= MATCH_THRESHOLD;
+}
+const CORRECT = ["יפה!","מצוין!","נכון!"], WRONG = ["לא נכון, נסה שוב","כמעט, נסה שוב"], NOHEAR = ["לא שמעתי, נסה שוב"];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+async function listenForAnswer(target, id){
+  answered = null; heardBuf = "";
+  await wait(500, id);                        // מחכים שההד של הרמקול ייגמר
+  if (id !== runId) return "abort";
+  listenOpen = true;
+  $("status").textContent = "🎤 עכשיו אתה";
+  const t0 = Date.now();
+  while (id === runId && Date.now() - t0 < LISTEN_WINDOW_MS && answered === null) await wait(150, id);
+  listenOpen = false;
+  if (id !== runId) return "abort";
+  if (answered === "ok" || (heardBuf && matches(heardBuf, target))) return "ok";
+  return heardBuf ? "bad" : "none";
+}
+
+async function lesson(id){
+  while (id === runId && running){
+    const it = ITEMS[idx], r = SPEEDS[speedIdx].r;
+    show(idx, "🔊 מקשיבים");
+    await speak(it.en, SET.targetLang, r, id);
+    await wait(GAP_MS, id);
+    await speak(it.he, SET.learnerLang, r, id);
+    await wait(GAP_MS, id);
+    if (id !== runId) return;
+    $("status").textContent = "🎤 חזור אחריי";
+    await speak("חזור אחריי", SET.learnerLang, r, id);
+    for (let attempt = 0; attempt < MAX_TRIES && id === runId; attempt++){
+      await speak(it.en, SET.targetLang, r, id);
+      if (id !== runId) return;
+      if (!micActive){                      // אין מיקרופון – אי אפשר לבדוק, ממשיכים בלי לשפוט
+        $("status").textContent = "🎤 עכשיו אתה";
+        listenOpen = false;
+        await wait(REPEAT_PAUSE_MS, id);
+        break;
+      }
+      const res = await listenForAnswer(it.en, id);
+      if (res === "abort") return;
+      if (res === "ok"){ $("status").textContent = "✅"; await say(pick(CORRECT)); break; }
+      $("status").textContent = res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי";
+      await say(pick(res === "bad" ? WRONG : NOHEAR));
+      await wait(GAP_MS, id);
+    }
+    if (id !== runId) return;
+    idx = (idx + 1) % ITEMS.length;
+    if (idx === 0){ show(ITEMS.length - 1, "🔁 מתחילים מחדש"); await speak("סיבוב חדש", SET.learnerLang, 1, id); }
+  }
+}
+
+function cancelSpeech(){ runId++; try{ synth && synth.cancel(); }catch(e){} }
+function restart(){ cancelSpeech(); if (running) lesson(runId); }
+
+function tickClock(){
+  const s = Math.floor((elapsed + (running ? Date.now() - startedAt : 0)) / 1000);
+  $("clock").textContent = String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+}
+async function wakeLock(on){
+  try{
+    if (on && navigator.wakeLock) window._wl = await navigator.wakeLock.request("screen");
+    else if (window._wl){ await window._wl.release(); window._wl = null; }
+  }catch(e){}
+}
+
+/* ---------- פקודות קוליות (dictation) ---------- */
+let warnT=null;
+function warn(t,ms){ const w=$("warn"); w.textContent=t; clearTimeout(warnT); if(t) warnT=setTimeout(()=>{w.textContent=""},ms||4000); }
+function setMic(txt){ $("mic").textContent = txt; }
+function norm(s){ return (s||"").toLowerCase().replace(/[.,!?'"׳״]/g," ").replace(/\s+/g," ").trim(); }
+function detect(text){
+  const t = " " + norm(text) + " ";
+  // התאמה לפי המילה/הביטוי הארוך ביותר, כך ש"לאט יותר" גובר על "לאט"
+  let best = null, bestLen = 0;
+  for (const [cmd, words] of Object.entries(COMMANDS))
+    for (const w of words){
+      const n = norm(w);
+      if (t.includes(" " + n + " ") && n.length > bestLen){ best = cmd; bestLen = n.length; }
+    }
+  return best;
+}
+function say(text){ return speak(text, SET.learnerLang, 1, runId); }
+function applySpeed(i, announce){
+  speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i));
+  $("btnSlow").firstChild.textContent = SPEEDS[speedIdx].label;
+  if (announce && running){ cancelSpeech(); const id = runId; say("מהירות " + SPEEDS[speedIdx].label).then(() => { if (id === runId && running) lesson(runId); }); }
+  else if (running) restart();
+}
+function runCommand(cmd){
+  switch(cmd){
+    case "stop":   if (running) stop(); break;
+    case "resume": if (!running) start(true); break;
+    case "repeat": if (running){ show(idx, ""); restart(); } break;
+    case "next":   if (running){ idx = (idx + 1) % ITEMS.length; show(idx); restart(); } break;
+    case "slower": applySpeed(speedIdx - 1, true); break;
+    case "faster": applySpeed(speedIdx + 1, true); break;
+    case "normal": applySpeed(DEFAULT_SPEED, true); break;
+  }
+}
+function onHeard(text){
+  if (!sessionOn) return;
+  const cmd = detect(text);
+  if (!cmd){ if (listenOpen && running){ heardBuf = text; if (matches(text, ITEMS[idx].en)) answered = "ok"; } return; }
+  // בזמן שהאפליקציה מדברת מקשיבים רק ל"עצור" (כדי שלא תזהה את עצמה); במושהה – מקשיבים ל"המשך"
+  const allowed = !running ? cmd === "resume" || cmd === "normal" : (listenOpen || cmd === "stop");
+  if (!allowed) return;
+  if (Date.now() - lastCmdAt < 1800) return;
+  lastCmdAt = Date.now();
+  warn("🎙 " + text, 2500);
+  runCommand(cmd);
+}
+async function initDictation(){
+  try{ dict = (window.claude && claude.use) ? await claude.use("dictation") : null; }catch(e){ dict = null; }
+  if (!dict){
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR){
+      const rec = new SR(); rec.lang = RECOGNITION_LANG; rec.continuous = true; rec.interimResults = true;
+      let denied = false, restarts = 0;
+      const canRestart = location.protocol === "https:";   // ב-file:// ההרשאה לא נשמרת וההתראה קופצת שוב ושוב
+      rec.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) onHeard(e.results[i][0].transcript); };
+      rec.onstart = () => { micActive = true; setMic("🎙 מאזין"); };
+      rec.onend = () => { micActive = false; setMic("🎙 כבוי");
+        if (sessionOn && !denied && canRestart && restarts++ < 20) setTimeout(() => { try{ rec.start(); }catch(e){} }, 800);
+        else if (sessionOn && !denied) warn("ההאזנה הסתיימה – פקודות קוליות כבויות",8000); };
+      rec.onerror = e => { micActive = false; denied = true; setMic("🎙 כבוי"); warn(e.error === "not-allowed" || e.error === "service-not-allowed" ? "המיקרופון חסום כאן" : "שגיאת זיהוי דיבור: " + e.error, 10000); };
+      dict = { start(){ try{ rec.start(); }catch(e){} return Promise.resolve(); } };
+      setMic("🎙 מוכן"); return;
+    }
+  }
+  if (!dict){ setMic("🎙 לא זמין"); warn("פקודות קוליות לא זמינות כאן",8000); return; }
+  setMic("🎙 מוכן");
+  dict.onPartial(({text}) => onHeard(text));
+  dict.onFinal(({text}) => onHeard(text));
+  dict.onState(({state, reason}) => {
+    micActive = state === "listening";
+    if (state === "listening") setMic("🎙 מאזין");
+    else { setMic("🎙 כבוי");
+      if (sessionOn && reason !== "viewer_stopped" && reason !== "not_granted"){ try{ dict.start().catch(()=>{}); }catch(e){} } }
+  });
+}
+function startListening(){
+  if (!dict) return;
+  try{ dict.start().catch(e => { setMic("🎙 כבוי"); warn("המיקרופון לא אושר",8000); }); }catch(e){}
+}
+initDictation();
+
+function start(fromVoice){
+  if (!fromVoice){ sessionOn = true; startListening(); }   // חייב לקרות ישירות מלחיצת המשתמש
+  running = true; startedAt = Date.now();
+  clearInterval(timerH); timerH = setInterval(tickClock, 500);
+  $("btnMain").textContent = "עצור"; $("btnMain").classList.add("stop");
+  wakeLock(true);
+  cancelSpeech(); lesson(runId);
+}
+function stop(){
+  if (running){ elapsed += Date.now() - startedAt; }
+  running = false; cancelSpeech(); clearInterval(timerH); tickClock();
+  $("btnMain").textContent = "המשך"; $("btnMain").classList.remove("stop");
+  $("status").textContent = "⏸ מושהה";
+  wakeLock(false);
+}
+
+$("btnMain").onclick = () => running ? stop() : start();
+$("btnNext").onclick = () => { idx = (idx + 1) % ITEMS.length; show(idx, running ? "" : "⏸ מושהה"); restart(); };
+$("btnBack").onclick = () => { show(idx, running ? "" : "⏸ מושהה"); restart(); };           // חזרה על הפריט הנוכחי
+$("btnBack").addEventListener("dblclick", () => { idx = (idx - 1 + ITEMS.length) % ITEMS.length; show(idx); restart(); });
+$("btnSlow").onclick = () => applySpeed((speedIdx + 1) % SPEEDS.length, false);
+document.addEventListener("keydown", e => {
+  if (e.key === " ") { e.preventDefault(); $("btnMain").click(); }
+  if (e.key === "ArrowLeft") $("btnNext").click();
+  if (e.key === "ArrowRight") $("btnBack").click();
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden && running) stop(); }); // בטיחות: עצירה כשעוזבים את המסך
+
+$("btnSlow").firstChild.textContent = SPEEDS[speedIdx].label;
+show(0, 'לחץ "התחל נסיעה" ושמע');
+</script>
+</body>
+</html>
