@@ -29,11 +29,15 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-famil
 .sm{height:clamp(84px,15vh,120px);border:2px solid var(--line);border-radius:24px;background:var(--panel);color:var(--text);font-size:clamp(24px,6.5vw,38px);font-weight:700;cursor:pointer}
 .sm:active{background:var(--line)}
 .sm small{display:block;font-size:.55em;color:var(--dim);font-weight:500;margin-top:2px}
+.modes{display:flex;gap:10px}
+.mode{flex:1;height:56px;border:2px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);font-size:clamp(18px,5vw,24px);font-weight:700;cursor:pointer}
+.mode.on{background:var(--accent);border-color:var(--accent);color:#04101f}
 .warn{color:#ffb454;font-size:14px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .warn:empty{display:none}
 </style>
 <div id="app">
   <div class="top"><span>⏱ <b id="clock">00:00</b></span><span id="mic">🎙 כבוי</span><span dir="ltr"><b id="pos">0</b> / <b id="total">0</b></span></div>
+  <div class="modes"><button class="mode on" id="mLearn">לימוד</button><button class="mode" id="mQuiz">תרגום</button><button class="mode" id="mFlip" style="display:none">מאנגלית לעברית</button></div>
   <div class="card">
     <div class="status" id="status">לחץ "התחל נסיעה" ושמע</div>
     <div class="en" id="en">English</div>
@@ -61,8 +65,8 @@ const CONTENT = {
     items: [
       { en: "delay",              he: "עיכוב" },
       { en: "The flight has a delay.", he: "בטיסה יש עיכוב" },
-      { en: "Hello",              he: "שלום" },
-      { en: "Thank you",          he: "תודה" },
+      { en: "Hello",              he: "שלום", heAlt: ["היי"] },
+      { en: "Thank you",          he: "תודה", heAlt: ["תודה רבה"] },
       { en: "Please",             he: "בבקשה" },
       { en: "Where is the station?", he: "איפה התחנה?" },
       { en: "How much is it?",    he: "כמה זה עולה?" },
@@ -78,7 +82,9 @@ const DEFAULT_SPEED = 2;   // מתחילים לאט
 const GAP_MS = 600;
 const MAX_TRIES = 3;           // כמה ניסיונות לפני שממשיכים הלאה
 const MATCH_THRESHOLD = 0.72;  // סף דמיון להגייה נכונה (0-1)
-const RECOGNITION_LANG = "en-US"; // שפת הזיהוי בקובץ העצמאי        // רווח בין חלקי השיעור
+const RECOGNITION_LANG = "en-US"; // שפת הזיהוי במצב לימוד
+const QUIZ_TRIES = 2;          // ניסיונות במצב תרגום לפני שחושפים את התשובה
+const HE_THRESHOLD = 0.6;      // סף דמיון לתשובה בעברית
 /* פקודות קוליות – מילות מפתח (עברית + אנגלית). הוסיפו כאן ניסוחים נוספים. */
 const COMMANDS = {
   stop:   ["עצור","תעצור","עצירה","סטופ","stop","pause"],
@@ -87,7 +93,10 @@ const COMMANDS = {
   next:   ["הבא","הבאה","דלג","תדלג","next","skip"],
   slower: ["לאט יותר","לאט","יותר לאט","slower","slow"],
   faster: ["מהר יותר","מהר","יותר מהר","faster","fast"],
-  normal: ["רגיל","רגילה","מהירות רגילה","normal"]
+  normal: ["רגיל","רגילה","מהירות רגילה","normal"],
+  modeLearn: ["מצב לימוד","לימוד","learning mode","learn"],
+  modeQuiz:  ["מצב תרגום","מצב תרגול","תרגום","תרגול","quiz","practice"],
+  flip:      ["היפוך","הפוך","תהפוך","החלף כיוון","flip","reverse","switch direction"]
 };
 const LISTEN_WINDOW_MS = 4000;  // חלון האזנה לפקודות אחרי כל פריט
 const REPEAT_PAUSE_MS = 3000;   // זמן לחזרה של המשתמש
@@ -97,7 +106,7 @@ const SET = CONTENT[ACTIVE_SET];
 const ITEMS = SET.items;
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
-let idx = 0, running = false, runId = 0, speedIdx = DEFAULT_SPEED, appSpeaking = false, listenOpen = false, micActive = false, answered = null, gotFinal = false, heardBuf = "",  dict = null, sessionOn = false, lastCmdAt = 0, lastFinal = "", wakeCmd = null,
+let warnT = null, mode = "learn", dirEnHe = true, expect = null, recCtl = null, idx = 0, running = false, runId = 0, speedIdx = DEFAULT_SPEED, appSpeaking = false, listenOpen = false, micActive = false, answered = null, gotFinal = false, heardBuf = "",  dict = null, sessionOn = false, lastCmdAt = 0, lastFinal = "", wakeCmd = null,
  startedAt = 0, elapsed = 0, timerH = null, voices = [];
 
 $("total").textContent = ITEMS.length;
@@ -133,11 +142,25 @@ const wait = (ms, id) => new Promise(res => {
 
 function show(i, status){
   $("pos").textContent = i + 1;
+  $("en").style.direction = "ltr"; $("he").style.direction = "rtl";
   $("en").textContent = ITEMS[i].en;
   $("he").textContent = ITEMS[i].he;
   $("prog").style.width = ((i + 1) / ITEMS.length * 100) + "%";
   $("status").textContent = status || "";
 }
+
+function showQuiz(i, status, reveal){
+  const it = ITEMS[i], fromHe = !dirEnHe;
+  $("pos").textContent = i + 1;
+  $("en").style.direction = fromHe ? "rtl" : "ltr";
+  $("he").style.direction = fromHe ? "ltr" : "rtl";
+  $("en").textContent = fromHe ? it.he : it.en;
+  $("he").textContent = reveal ? (fromHe ? it.en : it.he) : "?";
+  $("prog").style.width = ((i + 1) / ITEMS.length * 100) + "%";
+  $("status").textContent = status || "";
+}
+function refreshCard(status){ mode === "quiz" ? showQuiz(idx, status, false) : show(idx, status); }
+function setRecLang(l){ if (recCtl) recCtl.setLang(l); }
 
 /* ---------- בדיקת הגייה ---------- */
 const normEn = t => (t||"").toLowerCase().replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim();
@@ -149,58 +172,98 @@ function sim(a, b){
     d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
   return 1 - d[m][n] / Math.max(m, n);
 }
-function matches(heard, target){
-  const h = normEn(heard), t = normEn(target);
-  if (!h) return false;
-  return h === t || h.includes(t) || sim(h, t) >= MATCH_THRESHOLD;
+const normHe = t => (t||"").replace(/[\u0591-\u05C7]/g,"").replace(/[^\u05D0-\u05EA0-9 ]/g," ").replace(/\s+/g," ").trim();
+function matches(heard, target, lang){
+  const he = lang === "he", nf = he ? normHe : normEn, th = he ? HE_THRESHOLD : MATCH_THRESHOLD;
+  const h = nf(heard); if (!h) return false;
+  return [].concat(target).some(x => { const t = nf(x); return t && (h === t || h.includes(t) || sim(h, t) >= th); });
 }
 const CORRECT = ["יפה!","מצוין!","נכון!"], WRONG = ["לא נכון, נסה שוב","כמעט, נסה שוב"], NOHEAR = ["לא שמעתי, נסה שוב"];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
-async function listenForAnswer(target, id){
-  answered = null; heardBuf = ""; gotFinal = false;
+async function listenForAnswer(target, lang, id){
+  answered = null; heardBuf = ""; gotFinal = false; expect = { text: target, lang };
   await wait(250, id);                        // מחכים שההד של הרמקול ייגמר
-  if (id !== runId) return "abort";
+  if (id !== runId){ expect = null; return "abort"; }
   listenOpen = true;
   $("status").textContent = "🎤";
   const t0 = Date.now();
   while (id === runId && Date.now() - t0 < LISTEN_WINDOW_MS && answered === null && !gotFinal) await wait(100, id);
   listenOpen = false;
+  const ok = answered === "ok" || (heardBuf && matches(heardBuf, target, lang));
+  expect = null;
   if (id !== runId) return "abort";
-  if (answered === "ok" || (heardBuf && matches(heardBuf, target))) return "ok";
+  if (ok) return "ok";
   return heardBuf ? "bad" : "none";
+}
+
+async function learnItem(id){
+  const it = ITEMS[idx], r = SPEEDS[speedIdx].r;
+  setRecLang(RECOGNITION_LANG);
+  show(idx, "🔊 מקשיבים");
+  await speak(it.en, SET.targetLang, r, id);
+  await wait(GAP_MS, id);
+  await speak(it.he, SET.learnerLang, r, id);
+  await wait(GAP_MS, id);
+  if (id !== runId) return;
+  $("status").textContent = "🎤 חזור אחריי";
+  await speak("חזור אחריי", SET.learnerLang, r, id);
+  for (let attempt = 0; attempt < MAX_TRIES && id === runId; attempt++){
+    await speak(it.en, SET.targetLang, r, id);
+    if (id !== runId) return;
+    if (!micActive){                      // אין מיקרופון – אי אפשר לבדוק, ממשיכים בלי לשפוט
+      $("status").textContent = "🎤";
+      listenOpen = false;
+      await wait(REPEAT_PAUSE_MS, id);
+      break;
+    }
+    const res = await listenForAnswer(it.en, "en", id);
+    if (res === "abort") return;
+    if (res === "ok"){ $("status").textContent = "✅"; await say(pick(CORRECT)); break; }
+    $("status").textContent = res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי";
+    await say(pick(res === "bad" ? WRONG : NOHEAR));
+    await wait(GAP_MS, id);
+  }
+}
+
+/* מצב תרגום: האפליקציה אומרת מילה בשפה אחת, המשתמש אומר אותה בשפה השנייה */
+async function quizItem(id){
+  const it = ITEMS[idx], r = SPEEDS[speedIdx].r, fromHe = !dirEnHe;
+  const promptText = fromHe ? it.he : it.en, promptLang = fromHe ? SET.learnerLang : SET.targetLang;
+  const ansText = fromHe ? it.en : it.he,    ansLang = fromHe ? SET.targetLang : SET.learnerLang;
+  const answers = fromHe ? [it.en] : [it.he].concat(it.heAlt || []);
+  setRecLang(fromHe ? "en-US" : "he-IL");
+  for (let attempt = 0; attempt < QUIZ_TRIES && id === runId; attempt++){
+    showQuiz(idx, "🔊", false);
+    await speak(promptText, promptLang, r, id);
+    if (id !== runId) return;
+    if (!micActive){                      // בלי מיקרופון: חושבים בראש ואז שומעים את התשובה
+      showQuiz(idx, "🤔", false);
+      await wait(REPEAT_PAUSE_MS + 1000, id);
+      break;
+    }
+    const res = await listenForAnswer(answers, fromHe ? "en" : "he", id);
+    if (res === "abort") return;
+    if (res === "ok"){ showQuiz(idx, "✅", true); await say(pick(CORRECT)); await wait(GAP_MS, id); return; }
+    if (attempt < QUIZ_TRIES - 1){
+      showQuiz(idx, res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי", false);
+      await say(pick(res === "bad" ? WRONG : NOHEAR));
+      await wait(GAP_MS, id);
+    }
+  }
+  if (id !== runId) return;
+  showQuiz(idx, "💡", true);
+  await say("התשובה");
+  await speak(ansText, ansLang, r, id);
+  await wait(GAP_MS, id);
 }
 
 async function lesson(id){
   while (id === runId && running){
-    const it = ITEMS[idx], r = SPEEDS[speedIdx].r;
-    show(idx, "🔊 מקשיבים");
-    await speak(it.en, SET.targetLang, r, id);
-    await wait(GAP_MS, id);
-    await speak(it.he, SET.learnerLang, r, id);
-    await wait(GAP_MS, id);
-    if (id !== runId) return;
-    $("status").textContent = "🎤 חזור אחריי";
-    await speak("חזור אחריי", SET.learnerLang, r, id);
-    for (let attempt = 0; attempt < MAX_TRIES && id === runId; attempt++){
-      await speak(it.en, SET.targetLang, r, id);
-      if (id !== runId) return;
-      if (!micActive){                      // אין מיקרופון – אי אפשר לבדוק, ממשיכים בלי לשפוט
-        $("status").textContent = "🎤";
-        listenOpen = false;
-        await wait(REPEAT_PAUSE_MS, id);
-        break;
-      }
-      const res = await listenForAnswer(it.en, id);
-      if (res === "abort") return;
-      if (res === "ok"){ $("status").textContent = "✅"; await say(pick(CORRECT)); break; }
-      $("status").textContent = res === "bad" ? "❌ נסה שוב" : "🔇 לא שמעתי";
-      await say(pick(res === "bad" ? WRONG : NOHEAR));
-      await wait(GAP_MS, id);
-    }
+    if (mode === "quiz") await quizItem(id); else await learnItem(id);
     if (id !== runId) return;
     idx = (idx + 1) % ITEMS.length;
-    if (idx === 0){ show(ITEMS.length - 1, "🔁 מתחילים מחדש"); await speak("סיבוב חדש", SET.learnerLang, 1, id); }
+    if (idx === 0){ refreshCard("🔁 מתחילים מחדש"); await speak("סיבוב חדש", SET.learnerLang, 1, id); }
   }
 }
 
@@ -219,7 +282,6 @@ async function wakeLock(on){
 }
 
 /* ---------- פקודות קוליות (dictation) ---------- */
-let warnT=null;
 function warn(t,ms){ const w=$("warn"); w.textContent=t; clearTimeout(warnT); if(t) warnT=setTimeout(()=>{w.textContent=""},ms||4000); }
 function setMic(txt){ $("mic").textContent = txt; }
 function norm(s){ return (s||"").toLowerCase().replace(/[.,!?'"׳״]/g," ").replace(/\s+/g," ").trim(); }
@@ -241,12 +303,33 @@ function applySpeed(i, announce){
   if (announce && running){ cancelSpeech(); const id = runId; say("מהירות " + SPEEDS[speedIdx].label).then(() => { if (id === runId && running) lesson(runId); }); }
   else if (running) restart();
 }
+function updateModeUI(){
+  $("mLearn").classList.toggle("on", mode === "learn");
+  $("mQuiz").classList.toggle("on", mode === "quiz");
+  $("mFlip").style.display = mode === "quiz" ? "" : "none";
+  $("mFlip").textContent = dirEnHe ? "מאנגלית לעברית" : "מעברית לאנגלית";
+}
+function switchAnnounce(text){
+  if (running){ cancelSpeech(); const id = runId; say(text).then(() => { if (id === runId && running) lesson(runId); }); }
+  else refreshCard(running ? "" : "⏸ מושהה");
+}
+function applyMode(m, announce){
+  mode = m; updateModeUI(); refreshCard("");
+  if (announce) switchAnnounce(m === "quiz" ? "מצב תרגום" : "מצב לימוד"); else if (running) restart();
+}
+function applyDir(d, announce){
+  dirEnHe = d; updateModeUI(); refreshCard("");
+  if (announce && mode === "quiz") switchAnnounce(d ? "מאנגלית לעברית" : "מעברית לאנגלית"); else if (running) restart();
+}
 function runCommand(cmd){
   switch(cmd){
     case "stop":   if (running) stop(); break;
     case "resume": if (!running) start(true); break;
-    case "repeat": if (running){ show(idx, ""); restart(); } break;
-    case "next":   if (running){ idx = (idx + 1) % ITEMS.length; show(idx); restart(); } break;
+    case "repeat": if (running){ refreshCard(""); restart(); } break;
+    case "next":   if (running){ idx = (idx + 1) % ITEMS.length; refreshCard(""); restart(); } break;
+    case "modeLearn": if (mode !== "learn") applyMode("learn", true); break;
+    case "modeQuiz":  if (mode !== "quiz") applyMode("quiz", true); break;
+    case "flip":   applyDir(!dirEnHe, true); break;
     case "slower": applySpeed(speedIdx - 1, true); break;
     case "faster": applySpeed(speedIdx + 1, true); break;
     case "normal": applySpeed(DEFAULT_SPEED, true); break;
@@ -254,8 +337,13 @@ function runCommand(cmd){
 }
 function onHeard(text, isFinal){
   if (!sessionOn) return;
+  // קודם בודקים אם זו התשובה הצפויה (כך שמילה כמו "next" או "הבא" יכולה להיות תשובה ולא פקודה)
+  if (listenOpen && running && expect){
+    heardBuf = text;
+    if (matches(text, expect.text, expect.lang)){ answered = "ok"; return; }
+  }
   const cmd = detect(text);
-  if (!cmd){ if (listenOpen && running){ heardBuf = text; if (matches(text, ITEMS[idx].en)) answered = "ok"; else if (isFinal) gotFinal = true; } return; }
+  if (!cmd){ if (listenOpen && running && expect && isFinal) gotFinal = true; return; }
   // בזמן שהאפליקציה מדברת מקשיבים רק ל"עצור" (כדי שלא תזהה את עצמה); במושהה – מקשיבים ל"המשך"
   const allowed = !running ? cmd === "resume" || cmd === "normal" : (listenOpen || cmd === "stop");
   if (!allowed) return;
@@ -270,14 +358,16 @@ async function initDictation(){
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR){
       const rec = new SR(); rec.lang = RECOGNITION_LANG; rec.continuous = true; rec.interimResults = true;
-      let denied = false, restarts = 0, starting = false;
+      let denied = false, restarts = 0, starting = false, switching = false;
       const canRestart = location.protocol === "https:";   // ב-file:// ההרשאה לא נשמרת וההתראה קופצת שוב ושוב
       rec.onresult = e => { restarts = 0; for (let i = e.resultIndex; i < e.results.length; i++) onHeard(e.results[i][0].transcript, e.results[i].isFinal); };
       rec.onstart = () => { starting = false; micActive = true; setMic("🎙 מאזין"); };
       rec.onend = () => { starting = false; micActive = false; setMic("🎙 כבוי");
+        if (switching){ switching = false; restarts = 0; setTimeout(() => { try{ rec.start(); }catch(e){} }, 300); return; }
         if (sessionOn && !denied && canRestart && restarts++ < 3) setTimeout(() => { try{ rec.start(); }catch(e){} }, 800);
         else if (sessionOn && !denied) warn("ההאזנה הסתיימה – פקודות קוליות כבויות",8000); };
       rec.onerror = e => { starting = false; micActive = false; if (e.error === "no-speech" || e.error === "aborted") return; denied = true; setMic("🎙 כבוי"); warn(e.error === "not-allowed" || e.error === "service-not-allowed" ? "המיקרופון חסום כאן" : "שגיאת זיהוי דיבור: " + e.error, 10000); };
+      recCtl = { setLang(l){ if (rec.lang === l) return; rec.lang = l; if (micActive){ switching = true; try{ rec.abort(); }catch(e){} } } };
       dict = { start(){ if (!micActive && !denied && !starting){ starting = true; try{ rec.start(); }catch(e){ starting = false; } } return Promise.resolve(); } };
       setMic("🎙 מוכן"); return;
     }
@@ -316,9 +406,12 @@ function stop(){
 }
 
 $("btnMain").onclick = () => running ? stop() : start();
-$("btnNext").onclick = () => { idx = (idx + 1) % ITEMS.length; show(idx, running ? "" : "⏸ מושהה"); restart(); };
-$("btnBack").onclick = () => { show(idx, running ? "" : "⏸ מושהה"); restart(); };           // חזרה על הפריט הנוכחי
-$("btnBack").addEventListener("dblclick", () => { idx = (idx - 1 + ITEMS.length) % ITEMS.length; show(idx); restart(); });
+$("btnNext").onclick = () => { idx = (idx + 1) % ITEMS.length; refreshCard(running ? "" : "⏸ מושהה"); restart(); };
+$("btnBack").onclick = () => { refreshCard(running ? "" : "⏸ מושהה"); restart(); };           // חזרה על הפריט הנוכחי
+$("btnBack").addEventListener("dblclick", () => { idx = (idx - 1 + ITEMS.length) % ITEMS.length; refreshCard(""); restart(); });
+$("mLearn").onclick = () => applyMode("learn", false);
+$("mQuiz").onclick = () => applyMode("quiz", false);
+$("mFlip").onclick = () => applyDir(!dirEnHe, false);
 $("btnSlow").onclick = () => applySpeed((speedIdx + 1) % SPEEDS.length, false);
 document.addEventListener("keydown", e => {
   if (e.key === " ") { e.preventDefault(); $("btnMain").click(); }
