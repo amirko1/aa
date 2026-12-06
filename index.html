@@ -270,15 +270,15 @@ async function initDictation(){
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR){
       const rec = new SR(); rec.lang = RECOGNITION_LANG; rec.continuous = true; rec.interimResults = true;
-      let denied = false, restarts = 0;
+      let denied = false, restarts = 0, starting = false;
       const canRestart = location.protocol === "https:";   // ב-file:// ההרשאה לא נשמרת וההתראה קופצת שוב ושוב
       rec.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) onHeard(e.results[i][0].transcript); };
-      rec.onstart = () => { micActive = true; setMic("🎙 מאזין"); };
-      rec.onend = () => { micActive = false; setMic("🎙 כבוי");
+      rec.onstart = () => { starting = false; micActive = true; setMic("🎙 מאזין"); };
+      rec.onend = () => { starting = false; micActive = false; setMic("🎙 כבוי");
         if (sessionOn && !denied && canRestart && restarts++ < 20) setTimeout(() => { try{ rec.start(); }catch(e){} }, 800);
         else if (sessionOn && !denied) warn("ההאזנה הסתיימה – פקודות קוליות כבויות",8000); };
-      rec.onerror = e => { micActive = false; denied = true; setMic("🎙 כבוי"); warn(e.error === "not-allowed" || e.error === "service-not-allowed" ? "המיקרופון חסום כאן" : "שגיאת זיהוי דיבור: " + e.error, 10000); };
-      dict = { start(){ try{ rec.start(); }catch(e){} return Promise.resolve(); } };
+      rec.onerror = e => { starting = false; micActive = false; if (e.error === "no-speech" || e.error === "aborted") return; denied = true; setMic("🎙 כבוי"); warn(e.error === "not-allowed" || e.error === "service-not-allowed" ? "המיקרופון חסום כאן" : "שגיאת זיהוי דיבור: " + e.error, 10000); };
+      dict = { start(){ if (!micActive && !denied && !starting){ starting = true; try{ rec.start(); }catch(e){ starting = false; } } return Promise.resolve(); } };
       setMic("🎙 מוכן"); return;
     }
   }
